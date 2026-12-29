@@ -28,6 +28,9 @@ struct DecryptView: View {
     @State private var decryptingbid: String? = nil
     @State private var errormsg: String? = nil
     @State private var pendingdecrypt: DecryptApp? = nil
+    @State private var esprunningbid: String? = nil
+    @State private var espresult: String? = nil
+    @State private var espsuccess: Bool? = nil
 
     private let documentspath = NSSearchPathForDirectoriesInDomains(.documentDirectory, .userDomainMask, true).first ?? ""
 
@@ -64,15 +67,29 @@ struct DecryptView: View {
                     }
                 }
 
+                if let esp = espresult {
+                    Section {
+                        Text(esp)
+                            .font(.footnote)
+                            .foregroundColor(espsuccess == true ? .green : .red)
+                    } header: {
+                        HeaderLabel(text: "ESP Probe", icon: "scope")
+                    }
+                }
+
                 Section {
                     if filteredapps.isEmpty {
                         Text(L(query.isEmpty ? "Loading..." : "No matches."))
                             .foregroundColor(.secondary)
                     } else {
                         ForEach(filteredapps) { app in
-                            AppRow(app: app, isdecrypting: decryptingbid == app.bundleID) {
-                                startDecrypt(app)
-                            }
+                            let ispubg = (app.bundleID == "com.tencent.ig" || app.executable == "ShadowTrackerExtra")
+                            let runEspAction: (() -> Void)? = ispubg ? { runESP(app) } : nil
+                            AppRow(app: app,
+                                   isdecrypting: decryptingbid == app.bundleID,
+                                   ondecrypt: { startDecrypt(app) },
+                                   onrunesp: runEspAction,
+                                   isrunningesp: esprunningbid == app.bundleID)
                         }
                     }
                 } header: {
@@ -243,6 +260,43 @@ struct DecryptView: View {
         }
     }
 
+    func runESP(_ app: DecryptApp) {
+        guard esprunningbid == nil else { return }
+        guard mgr.dsready else {
+            espsuccess = false
+            espresult = "FAILED: Kernel R/W not ready, run the exploit first."
+            return
+        }
+        guard mgr.sbxready else {
+            espsuccess = false
+            espresult = "FAILED: Sandbox not escaped."
+            return
+        }
+
+        esprunningbid = app.bundleID
+        espresult = nil
+        espsuccess = nil
+
+        let execName = app.executable
+        DispatchQueue.global(qos: .userInitiated).async {
+            let pid = find_process_pid(execName)
+            var buf = [CChar](repeating: 0, count: 512)
+            let ret: Int32 = buf.withUnsafeMutableBufferPointer { ptr in
+                esp_probe_run(pid, execName, { line in
+                    guard let line = line else { return }
+                    let s = String(cString: line)
+                    laramgr.shared.logmsg("(esp) \(s)")
+                }, ptr.baseAddress, ptr.count)
+            }
+            let summary = String(cString: buf)
+            DispatchQueue.main.async {
+                esprunningbid = nil
+                espsuccess = (ret == 0)
+                espresult = summary
+            }
+        }
+    }
+
     func doDecrypt(_ app: DecryptApp, pid: pid_t) {
         let appName = (app.bundlePath as NSString).lastPathComponent
         let ipaName = app.name
@@ -355,6 +409,8 @@ struct AppRow: View {
     let app: DecryptApp
     let isdecrypting: Bool
     let ondecrypt: () -> Void
+    let onrunesp: (() -> Void)?
+    let isrunningesp: Bool
 
     var body: some View {
         HStack {
@@ -384,6 +440,16 @@ struct AppRow: View {
             }
 
             Spacer()
+
+            if let onrunesp = onrunesp {
+                Button(action: onrunesp) {
+                    if isrunningesp { ProgressView() }
+                    else { Text("Run ESP").font(.caption).bold() }
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(isrunningesp)
+            }
 
             switch app.isEncrypted {
             case .encrypted:

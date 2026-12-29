@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       zip_file:
-        description: 'Имя zip-файла (необязательно, по умолчанию берется первый найденный в корне)'
+        description: 'Имя zip-файла (по умолчанию берется первый найденный в корне)'
         required: false
 
 permissions:
@@ -25,7 +25,6 @@ jobs:
         run: |
           shopt -s nullglob dotglob
           
-          # Определяем файл для распаковки
           if [ -n "${{ github.event.inputs.zip_file }}" ]; then
             ZIP_FILE="${{ github.event.inputs.zip_file }}"
           else
@@ -41,20 +40,24 @@ jobs:
           TMP_DIR=$(mktemp -d)
           unzip -q "$ZIP_FILE" -d "$TMP_DIR"
 
-          # Удаляем системную папку macOS, если она попала в архив
+          # Удаляем системную папку macOS
           rm -rf "$TMP_DIR/__MACOSX"
 
-          # Проверяем, лежит ли всё внутри одной вложенной папки (например, /bb/)
+          # Проверяем, лежит ли всё внутри одной вложенной папки
           ITEMS=("$TMP_DIR"/*)
           if [ ${#ITEMS[@]} -eq 1 ] && [ -d "${ITEMS[0]}" ]; then
-            echo "Найдена общая вложенная папка (${ITEMS[0]}), переносим содержимое в корень..."
-            cp -rf "${ITEMS[0]}"/* .
+            SOURCE_DIR="${ITEMS[0]}"
           else
-            cp -rf "$TMP_DIR"/* .
+            SOURCE_DIR="$TMP_DIR"
           fi
 
+          # ВАЖНО: удаляем .github из распакованного архива, чтобы избежать ошибки прав workflows
+          rm -rf "$SOURCE_DIR/.github"
+
+          # Переносим остальные файлы в корень
+          cp -rf "$SOURCE_DIR"/* .
+
           rm -rf "$TMP_DIR"
-          # Удаляем сам архив после распаковки, чтобы не запускать цикл повторно
           rm -f "$ZIP_FILE"
 
       - name: Commit and push extracted files

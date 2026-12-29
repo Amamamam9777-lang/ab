@@ -21,6 +21,14 @@ enum DecryptStatus {
     case encrypted, unencrypted, unknown
 }
 
+// C callback for esp_probe_run — must be a plain top-level function so Swift can
+// hand it over as a @convention(c) function pointer (a closure capturing context
+// would not compile).
+private func laraESPLogTrampoline(_ line: UnsafePointer<CChar>?) {
+    guard let line = line else { return }
+    laramgr.shared.logmsg("(esp) \(String(cString: line))")
+}
+
 struct DecryptView: View {
     @ObservedObject private var mgr = laramgr.shared
     @State private var query = ""
@@ -282,11 +290,7 @@ struct DecryptView: View {
             let pid = find_process_pid(execName)
             var buf = [CChar](repeating: 0, count: 512)
             let ret: Int32 = buf.withUnsafeMutableBufferPointer { ptr in
-                esp_probe_run(pid, execName, { line in
-                    guard let line = line else { return }
-                    let s = String(cString: line)
-                    laramgr.shared.logmsg("(esp) \(s)")
-                }, ptr.baseAddress, ptr.count)
+                esp_probe_run(pid, execName, laraESPLogTrampoline, ptr.baseAddress, ptr.count)
             }
             let summary = String(cString: buf)
             DispatchQueue.main.async {

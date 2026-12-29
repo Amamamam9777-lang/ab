@@ -7,7 +7,7 @@ mkdir -p build
 echo "Build Started!"
 echo
 
-xcodebuild \
+if ! xcodebuild \
   -project lara.xcodeproj \
   -scheme lara \
   -configuration Debug \
@@ -18,7 +18,13 @@ xcodebuild \
   CODE_SIGN_IDENTITY="" \
   CODE_SIGN_ENTITLEMENTS="Config/lara.entitlements" \
   archive \
-  -archivePath "$PWD/build/lara.xcarchive"
+  -archivePath "$PWD/build/lara.xcarchive" > build/xcodebuild.log 2>&1; then
+  echo "=== ERRORS ==="
+  grep -n -C 3 "error:" build/xcodebuild.log || true
+  echo "=== TAIL OF LOG ==="
+  tail -n 60 build/xcodebuild.log
+  exit 1
+fi
 
 APP_PATH="$PWD/build/lara.xcarchive/Products/Applications/lara.app"
 if [ ! -d "$APP_PATH" ]; then

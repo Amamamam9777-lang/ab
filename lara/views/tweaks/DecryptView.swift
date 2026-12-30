@@ -290,7 +290,7 @@ struct DecryptView: View {
             let pid = find_process_pid(execName)
             var buf = [CChar](repeating: 0, count: 512)
             let ret: Int32 = buf.withUnsafeMutableBufferPointer { ptr in
-                esp_probe_run(pid, execName, laraESPLogTrampoline, ptr.baseAddress, ptr.count)
+                esp_esp_overlay_run(pid, execName, laraESPLogTrampoline, ptr.baseAddress, ptr.count)
             }
             let summary = String(cString: buf)
             DispatchQueue.main.async {

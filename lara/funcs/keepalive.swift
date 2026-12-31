@@ -10,6 +10,14 @@ import AVFoundation
 private var kaplayer: AVAudioPlayer?
 var kaenabled = false
 
+// Read by the ESP overlay loop (esp_probe.m): tells it whether this process is
+// being kept alive in the background by the silent-audio player.  Without the
+// keepalive iOS suspends the app a few seconds after it goes to background.
+@_cdecl("lara_esp_keepalive_active")
+public func lara_esp_keepalive_active() -> Int32 {
+    return kaenabled ? 1 : 0
+}
+
 func toggleka() {
     if kaenabled {
         kaplayer?.stop()

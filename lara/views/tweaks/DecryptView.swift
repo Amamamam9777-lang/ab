@@ -285,6 +285,19 @@ struct DecryptView: View {
         espresult = nil
         espsuccess = nil
 
+        // The overlay lives in SpringBoard (RemoteCall session).  The moment
+        // lara gets suspended in the background, nobody answers that session
+        // any more: SpringBoard's main thread stays parked, the UI freezes and
+        // the watchdog resprings after 60 s.  The silent-audio keepalive holds
+        // the app alive while the overlay runs, so ESP keeps drawing over the
+        // game.  Started here if it is not already on, and stopped again when
+        // the overlay run ends.
+        var autoKeepalive = false
+        if !kaenabled {
+            toggleka()
+            autoKeepalive = kaenabled
+        }
+
         let execName = app.executable
         DispatchQueue.global(qos: .userInitiated).async {
             let pid = find_process_pid(execName)
@@ -297,6 +310,9 @@ struct DecryptView: View {
                 esprunningbid = nil
                 espsuccess = (ret == 0)
                 espresult = summary
+                if autoKeepalive && kaenabled {
+                    toggleka()
+                }
             }
         }
     }

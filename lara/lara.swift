@@ -586,6 +586,18 @@ struct lara: App {
     private func handlebg(_ reason: String) {
         print("[lifecycle] handlebg start reason=\(reason) dsrunning=\(mgr.dsrunning) dsready=\(mgr.dsready) rcready=\(mgr.rcready) inFlight=\(mgr.lifecycleTeardownInFlight)")
         fflush(stdout)
+        // The ESP overlay parks SpringBoard's main thread on our exception
+        // port between frames.  If nothing keeps this process alive in the
+        // background (the silent-audio keepalive), iOS suspends us within a
+        // few seconds and SpringBoard stays blocked -> watchdog respring
+        // after 60 s.  Hand the thread back synchronously before that can
+        // happen.  When the keepalive IS running the overlay simply keeps
+        // drawing over the game.
+        if !kaenabled && esp_esp_overlay_is_running() != 0 {
+            let gone = esp_esp_overlay_stop_and_wait(2500)
+            print("[lifecycle] esp overlay stopped before suspend: \(gone != 0)")
+            fflush(stdout)
+        }
         // Keep the kernel exploit/KRW/socket carrier alive across background,
         // but stop the SpringBoard RemoteCall session + status overlays before
         // iOS suspends us.  This avoids a dead synthetic worker/exception port

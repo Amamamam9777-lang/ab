@@ -544,6 +544,15 @@ struct lara: App {
                 fflush(stdout)
                 mgr.terminateForLifecycle()
             }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
+                // iOS is short on memory: drop the ESP page cache (it is
+                // re-mapped on demand) so lara's footprint shrinks instead of
+                // the app being killed in the background while the overlay
+                // runs (a kill with an open socket carrier panics the kernel).
+                print("[lifecycle] memory warning -> trim ESP cache")
+                fflush(stdout)
+                esp_esp_overlay_trim()
+            }
             .onChange(of: mgr.sbxready) { ready in
                 if ready {
                     iconthememgr.startPendingFixupIfPossible()

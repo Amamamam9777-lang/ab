@@ -39,6 +39,10 @@ struct DecryptView: View {
     @State private var esprunningbid: String? = nil
     @State private var espresult: String? = nil
     @State private var espsuccess: Bool? = nil
+    @State private var espBox = true
+    @State private var espHealth = true
+    @State private var espSkeleton = false
+    @State private var espDistance = true
 
     private let documentspath = NSSearchPathForDirectoriesInDomains(.documentDirectory, .userDomainMask, true).first ?? ""
 
@@ -83,6 +87,18 @@ struct DecryptView: View {
                     } header: {
                         HeaderLabel(text: "ESP Probe", icon: "scope")
                     }
+                }
+
+                Section {
+                    Toggle("Player Box", isOn: $espBox)
+                    Toggle("Health", isOn: $espHealth)
+                    Toggle("Skeleton", isOn: $espSkeleton)
+                    Toggle("Distance", isOn: $espDistance)
+                    Text("These options are configured in Lara. The game overlay is display-only and does not handle touches.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                } header: {
+                    HeaderLabel(text: "ESP Settings", icon: "scope")
                 }
 
                 Section {
@@ -299,11 +315,16 @@ struct DecryptView: View {
         }
 
         let execName = app.executable
+        var featureMask: UInt32 = 0
+        if espBox { featureMask |= 1 << 0 }
+        if espHealth { featureMask |= 1 << 1 }
+        if espSkeleton { featureMask |= 1 << 2 }
+        if espDistance { featureMask |= 1 << 3 }
         DispatchQueue.global(qos: .userInitiated).async {
             let pid = find_process_pid(execName)
             var buf = [CChar](repeating: 0, count: 512)
             let ret: Int32 = buf.withUnsafeMutableBufferPointer { ptr in
-                esp_esp_overlay_run(pid, execName, laraESPLogTrampoline, ptr.baseAddress, ptr.count)
+                esp_esp_overlay_run(pid, execName, featureMask, laraESPLogTrampoline, ptr.baseAddress, ptr.count)
             }
             let summary = String(cString: buf)
             DispatchQueue.main.async {
